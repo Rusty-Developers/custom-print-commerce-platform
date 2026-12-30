@@ -3,8 +3,8 @@ package com.printcraft.printcraft_backend.DeliveryTracking.ShipRocket;
 import com.printcraft.printcraft_backend.DeliveryTracking.ShipRocket.DTO.ShiprocketOrderRequestBrainDTO;
 import com.printcraft.printcraft_backend.order.domain.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.stereotype.Service;
 
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Component
@@ -29,9 +29,16 @@ public class ShiprocketRequestMapperService {
                     .phoneNo(order.getAddress().getPhoneNo())
                     .orderItemsList(List.of(item))
                     .subTotal(order.getFinalPrice())
-                    .build();
-
-
+                    .orderDate(order.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
+                    .pickupLocation("warehouse") //warehouse is the location from where they should pick up the order
+                    .country("India")
+                    .email(order.getUser().getEmail())
+                    .shippingSameAsBilling(true)
+                    .paymentMethod("Prepaid")
+                    .length(40)  //static - for now
+                    .breadth(30) //static - for now
+                    .height(5)  //static - for now
+                    .weight(1.0)  //static - for now
+                    .build();  //static - for now
         }
-
 }

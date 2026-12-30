@@ -5,6 +5,7 @@ import api from '../api/axios'
 import Logo from '../components/Logo'
 import Spinner from '../components/Spinner'
 import useSeo from '../hooks/useSeo'
+import { normalizePhone, INDIAN_PHONE_RE, getSendOtpErrorMessage } from '../utils/phone'
 
 export default function LoginPage() {
   useSeo(
@@ -20,8 +21,9 @@ export default function LoginPage() {
 
   useEffect(() => { const t = setTimeout(() => setMounted(true), 30); return () => clearTimeout(t) }, [])
 
-  const validate = () => {
-    if (!/^[6-9][0-9]{9}$/.test(phone)) {
+  const validate = (candidate) => {
+    const value = typeof candidate === 'string' ? candidate : phone
+    if (!INDIAN_PHONE_RE.test(value)) {
       setError('Enter a valid 10-digit Indian mobile number')
       return false
     }
@@ -29,24 +31,37 @@ export default function LoginPage() {
     return true
   }
 
+  const handlePhoneChange = (e) => {
+    setPhone(normalizePhone(e.target.value))
+    setError('')
+    setNotRegistered(false)
+  }
+
+  const handlePhonePaste = (e) => {
+    e.preventDefault()
+    setPhone(normalizePhone(e.clipboardData.getData('text')))
+    setError('')
+    setNotRegistered(false)
+  }
+
   const handleSendOtp = async (e) => {
     e.preventDefault()
-    if (!validate()) return
+    const normalizedPhone = normalizePhone(phone)
+    if (normalizedPhone !== phone) setPhone(normalizedPhone)
+    if (!validate(normalizedPhone)) return
     setLoading(true)
+    setNotRegistered(false)
     try {
-      await api.post('/api/auth/send-otp', { phoneno: phone })
+      await api.post('/api/auth/send-otp', { phoneno: normalizedPhone })
       toast.success('OTP sent successfully!')
-      navigate(`/verify-otp?phone=${phone}`)
+      navigate(`/verify-otp?phone=${normalizedPhone}`, { state: { otpSent: true } })
     } catch (err) {
       const status = err.response?.status
-      const msg = (err.response?.data?.message || err.response?.data || '').toString().toLowerCase()
-      if (status === 429 || msg.includes('rate') || msg.includes('limit') || msg.includes('too many')) {
-        toast.error('Too many OTP requests. Try again in 10 minutes.')
-      } else {
-        // For ALL other failures (404, 400, 500, network issues, unregistered number, etc.)
-        // show the persistent "create your account" callout — this is a login page,
-        // so the most likely reason OTP fails is the number isn't registered.
+      if (status === 404) {
         setNotRegistered(true)
+      } else {
+        // 429 (cooldown / rate limit / daily cap), 502 (SMS failure), network error, etc.
+        toast.error(getSendOtpErrorMessage(err))
       }
     } finally {
       setLoading(false)
@@ -86,9 +101,9 @@ export default function LoginPage() {
                   type="tel"
                   placeholder="10-digit mobile number"
                   value={phone}
-                  onChange={(e) => { setPhone(e.target.value); setError(''); setNotRegistered(false) }}
-                  onBlur={validate}
-                  maxLength={10}
+                  onChange={handlePhoneChange}
+                  onPaste={handlePhonePaste}
+                  onBlur={() => validate()}
                   autoComplete="tel"
                   inputMode="numeric"
                 />

@@ -4,11 +4,12 @@ import toast from 'react-hot-toast'
 import api from '../api/axios'
 import Logo from '../components/Logo'
 import Spinner from '../components/Spinner'
+import { normalizePhone, INDIAN_PHONE_RE, getSendOtpErrorMessage } from '../utils/phone'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const prefillPhone = new URLSearchParams(location.search).get('phone') || ''
+  const prefillPhone = normalizePhone(new URLSearchParams(location.search).get('phone') || '')
   const [form, setForm]     = useState({ name: '', phoneno: prefillPhone, email: '' })
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(false)
@@ -16,11 +17,12 @@ export default function RegisterPage() {
 
   useEffect(() => { const t = setTimeout(() => setMounted(true), 30); return () => clearTimeout(t) }, [])
 
-  const validate = () => {
+  const validate = (phoneCandidate) => {
+    const phoneValue = typeof phoneCandidate === 'string' ? phoneCandidate : form.phoneno
     const e = {}
     if (!form.name || form.name.trim().length < 5)
       e.name = 'Name must be at least 5 characters'
-    if (!/^[6-9][0-9]{9}$/.test(form.phoneno))
+    if (!INDIAN_PHONE_RE.test(phoneValue))
       e.phoneno = 'Enter a valid 10-digit Indian mobile number'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
       e.email = 'Enter a valid email address'
@@ -30,12 +32,36 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!validate()) return
+    const normalizedPhone = normalizePhone(form.phoneno)
+    if (normalizedPhone !== form.phoneno) {
+      setForm((f) => ({ ...f, phoneno: normalizedPhone }))
+    }
+    if (!validate(normalizedPhone)) return
     setLoading(true)
     try {
-      await api.post('/api/auth/register', form)
-      toast.success('Account created! Please verify your number.')
-      navigate(`/verify-otp?phone=${form.phoneno}`)
+      const res = await api.post('/api/auth/register', {
+        ...form,
+        phoneno: normalizedPhone,
+      })
+      const regMsg = (res.data?.message || '').toString().toLowerCase()
+      const alreadyExists = regMsg.includes('already exists')
+
+      try {
+        await api.post('/api/auth/send-otp', { phoneno: normalizedPhone })
+        toast.success(
+          alreadyExists
+            ? 'Account already exists! Please verify your number.'
+            : 'Account created! Please verify your number.'
+        )
+        navigate(`/verify-otp?phone=${normalizedPhone}`, { state: { otpSent: true } })
+      } catch (otpErr) {
+        const otpErrMsg = getSendOtpErrorMessage(otpErr)
+        // Navigate to Verify OTP page even if send-otp fails so the user sees
+        // the error and can click Resend right away (without waiting 5 minutes).
+        navigate(`/verify-otp?phone=${normalizedPhone}`, {
+          state: { otpSent: false, sendOtpError: otpErrMsg },
+        })
+      }
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data || ''
       if (typeof msg === 'string' && msg.toLowerCase().includes('email')) {
@@ -46,6 +72,17 @@ export default function RegisterPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handlePhoneChange = (e) => {
+    setForm((f) => ({ ...f, phoneno: normalizePhone(e.target.value) }))
+    if (errors.phoneno) setErrors((er) => ({ ...er, phoneno: '' }))
+  }
+
+  const handlePhonePaste = (e) => {
+    e.preventDefault()
+    setForm((f) => ({ ...f, phoneno: normalizePhone(e.clipboardData.getData('text')) }))
+    if (errors.phoneno) setErrors((er) => ({ ...er, phoneno: '' }))
   }
 
   const set = (field) => (e) => {
@@ -93,7 +130,7 @@ export default function RegisterPage() {
                 placeholder="e.g. Manas Kundu"
                 value={form.name}
                 onChange={set('name')}
-                onBlur={validate}
+                onBlur={() => validate()}
                 autoComplete="name"
               />
               {errors.name && <span className="form-error">{errors.name}</span>}
@@ -109,9 +146,9 @@ export default function RegisterPage() {
                   type="tel"
                   placeholder="10-digit mobile number"
                   value={form.phoneno}
-                  onChange={set('phoneno')}
-                  onBlur={validate}
-                  maxLength={10}
+                  onChange={handlePhoneChange}
+                  onPaste={handlePhonePaste}
+                  onBlur={() => validate()}
                   autoComplete="tel"
                   inputMode="numeric"
                 />
@@ -128,7 +165,7 @@ export default function RegisterPage() {
                 placeholder="you@example.com"
                 value={form.email}
                 onChange={set('email')}
-                onBlur={validate}
+                onBlur={() => validate()}
                 autoComplete="email"
               />
               {errors.email && <span className="form-error">{errors.email}</span>}

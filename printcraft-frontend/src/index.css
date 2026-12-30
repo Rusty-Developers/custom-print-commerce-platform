@@ -4510,14 +4510,26 @@ body::after {
   opacity: 1;
 }
 
-/* Touch devices: Explore always visible (no hover on touchscreens) */
-@media (hover: none) {
+/* Mobile & touch devices: hide Explore button so it never overlaps category labels;
+   tapping anywhere on the card already navigates to that category. */
+@media (max-width: 767px), (hover: none) {
   .hp-category-explore {
-    opacity: 1;
-    transform: translate(-50%, 0);
-    font-size: 10px;
-    padding: 5px 14px;
-    bottom: 0.75rem;
+    display: none;
+  }
+}
+
+/* Narrow 2-column mobile cards (381px-600px): keep category labels crisp without crowding */
+@media (min-width: 381px) and (max-width: 600px) {
+  .hp-category-card {
+    border-radius: 14px;
+  }
+  .hp-category-body {
+    padding: 0 12px 12px;
+  }
+  .hp-category-name {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    line-height: 1.25;
   }
 }
 
